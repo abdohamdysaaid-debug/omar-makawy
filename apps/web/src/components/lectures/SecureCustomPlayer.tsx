@@ -68,6 +68,10 @@ export function SecureCustomPlayer({
   const isPlayingRef = useRef<boolean>(false);
   const durationRef = useRef<number>(initialDuration > 0 ? initialDuration : 0);
   const playbackSpeedRef = useRef<number>(1);
+  const volumeRef = useRef<number>(100);
+  const isMutedRef = useRef<boolean>(false);
+  const userMutedRef = useRef<boolean>(false);
+  const lastAutoUnmuteRef = useRef<number>(0);
   const lastSyncedAtRef = useRef<number>(0);
 
   useEffect(() => {
@@ -83,6 +87,14 @@ export function SecureCustomPlayer({
   useEffect(() => {
     playbackSpeedRef.current = playbackSpeed;
   }, [playbackSpeed]);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
 
   useEffect(() => {
     if (initialDuration > 0 && durationRef.current === 0) {
@@ -125,11 +137,25 @@ export function SecureCustomPlayer({
     }
   }, []);
 
+  const ensureAudioEnabled = useCallback(
+    (force = false) => {
+      if (userMutedRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastAutoUnmuteRef.current < 1500) return;
+      lastAutoUnmuteRef.current = now;
+      const vol = volumeRef.current > 0 ? volumeRef.current : 100;
+      sendCommand('unMute');
+      sendCommand('setVolume', [vol]);
+    },
+    [sendCommand]
+  );
+
   const handleIframeLoad = useCallback(() => {
     sendListening();
     sendCommand('getDuration');
     sendCommand('getCurrentTime');
-  }, [sendListening, sendCommand]);
+    ensureAudioEnabled(true);
+  }, [sendListening, sendCommand, ensureAudioEnabled]);
 
   // Sync state changes back to parent
   useEffect(() => {
@@ -162,12 +188,13 @@ export function SecureCustomPlayer({
         sendCommand('seekTo', [pendingInitialSeekRef.current, true]);
       }
       sendCommand('playVideo');
+      ensureAudioEnabled(true);
       setIsPlaying(true);
       setCenterFeedback('play');
       scheduleHideControls();
     }
     setTimeout(() => setCenterFeedback(null), 800);
-  }, [currentTime, scheduleHideControls, sendCommand]);
+  }, [currentTime, ensureAudioEnabled, scheduleHideControls, sendCommand]);
 
   // Free Seek helper: Allows seeking freely anywhere from 0 to duration without snapping back
   const commitSeek = useCallback(
@@ -186,17 +213,19 @@ export function SecureCustomPlayer({
         pendingInitialSeekRef.current = target;
         sendCommand('seekTo', [target, true]);
         sendCommand('playVideo');
+        ensureAudioEnabled(true);
         setIsPlaying(true);
         scheduleHideControls();
       } else {
         pendingInitialSeekRef.current = null;
         sendCommand('seekTo', [target, true]);
+        ensureAudioEnabled(true);
         if (isPlayingRef.current) {
           scheduleHideControls();
         }
       }
     },
-    [initialDuration, scheduleHideControls, sendCommand]
+    [ensureAudioEnabled, initialDuration, scheduleHideControls, sendCommand]
   );
 
   // Release drag reliably even if pointer leaves the slider
@@ -228,25 +257,35 @@ export function SecureCustomPlayer({
 
   // Volume Helper
   const handleVolumeChange = (newVol: number) => {
+    volumeRef.current = newVol;
     setVolume(newVol);
     if (newVol === 0) {
+      userMutedRef.current = true;
+      isMutedRef.current = true;
       setIsMuted(true);
       sendCommand('mute');
     } else {
-      if (isMuted) {
-        setIsMuted(false);
-        sendCommand('unMute');
-      }
+      userMutedRef.current = false;
+      isMutedRef.current = false;
+      setIsMuted(false);
+      sendCommand('unMute');
       sendCommand('setVolume', [newVol]);
     }
   };
 
   const toggleMute = () => {
-    if (isMuted) {
+    if (isMutedRef.current) {
+      userMutedRef.current = false;
+      isMutedRef.current = false;
       setIsMuted(false);
+      const vol = volumeRef.current > 0 ? volumeRef.current : 100;
+      volumeRef.current = vol;
+      setVolume(vol);
       sendCommand('unMute');
-      if (volume === 0) setVolume(100);
+      sendCommand('setVolume', [vol]);
     } else {
+      userMutedRef.current = true;
+      isMutedRef.current = true;
       setIsMuted(true);
       sendCommand('mute');
     }
@@ -302,6 +341,7 @@ export function SecureCustomPlayer({
         sendListening();
         sendCommand('getDuration');
         sendCommand('getCurrentTime');
+        ensureAudioEnabled(true);
         if (data.info && typeof data.info.duration === 'number' && data.info.duration > 0) {
           durationRef.current = data.info.duration;
           setDuration(data.info.duration);
@@ -316,6 +356,7 @@ export function SecureCustomPlayer({
           setIsPlaying(true);
           setShowControls(true);
           scheduleHideControls();
+          ensureAudioEnabled(true);
           if (playbackSpeedRef.current !== 1) {
             sendCommand('setPlaybackRate', [playbackSpeedRef.current]);
           }
@@ -342,6 +383,14 @@ export function SecureCustomPlayer({
         if (typeof data.info.duration === 'number' && data.info.duration > 0) {
           durationRef.current = data.info.duration;
           setDuration(data.info.duration);
+        }
+
+        if (
+          !userMutedRef.current &&
+          isPlayingRef.current &&
+          (data.info.muted === true || (typeof data.info.volume === 'number' && data.info.volume === 0))
+        ) {
+          ensureAudioEnabled(false);
         }
 
         if (typeof data.info.playerState === 'number') {
@@ -410,7 +459,7 @@ export function SecureCustomPlayer({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [scheduleHideControls, sendListening, sendCommand]);
+  }, [ensureAudioEnabled, scheduleHideControls, sendListening, sendCommand]);
 
   // Smooth local timer tick while playing so counter never stalls between YouTube infoDelivery events
   useEffect(() => {
@@ -479,6 +528,7 @@ export function SecureCustomPlayer({
       controls: '0',
       rel: '0',
       playsinline: '1',
+      mute: '0',
       modestbranding: '1',
       iv_load_policy: '3',
       disablekb: '1',
