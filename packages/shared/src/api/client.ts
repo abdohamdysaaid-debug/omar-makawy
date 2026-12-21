@@ -282,19 +282,53 @@ export function createApiClient(
                 }
               }
 
-              // Refresh failed or returned invalid tokens
-              clearStoredAuth();
+              const refreshErr = await refreshRes.json().catch(() => null);
+              const refreshErrCode: string | undefined = refreshErr?.error_code;
+              const terminalCodes = new Set([
+                'SESSION_EVICTED',
+                'ACCOUNT_BLOCKED',
+                'ACCOUNT_SUSPENDED',
+                'SESSION_EXPIRED',
+                'INVALID_SESSION',
+                'USER_NOT_FOUND',
+                'REFRESH_TOKEN_REPLAY',
+              ]);
+              const isTerminalAuthError =
+                (refreshRes.status === 401 || refreshRes.status === 403) &&
+                (refreshErrCode ? terminalCodes.has(refreshErrCode) : false);
+
               isRefreshing = false;
-              const refreshError: ApiError = {
-                message: 'Session expired. Please sign in again.',
-                error_code: 'SESSION_EXPIRED',
-                statusCode: 401,
+              if (isTerminalAuthError) {
+                clearStoredAuth();
+                const refreshError: ApiError = {
+                  message: refreshErr?.message || 'Session expired. Please sign in again.',
+                  error_code: refreshErrCode || 'SESSION_EXPIRED',
+                  statusCode: refreshRes.status,
+                };
+                onRefreshFailed(refreshError);
+                throw refreshError;
+              }
+
+              // Transient error (429 / 5xx / malformed) — preserve stored auth
+              const transientError: ApiError = {
+                message: refreshErr?.message || 'Temporary authentication error. Please retry.',
+                error_code: refreshErrCode || 'TRANSIENT_AUTH_ERROR',
+                statusCode: refreshRes.status || 503,
               };
-              onRefreshFailed(refreshError);
-            } catch (refreshErr) {
-              clearStoredAuth();
+              onRefreshFailed(transientError);
+              throw transientError;
+            } catch (refreshErr: any) {
+              if (typeof refreshErr?.statusCode === 'number' && refreshErr?.error_code) {
+                throw refreshErr;
+              }
               isRefreshing = false;
-              onRefreshFailed(refreshErr);
+              const networkError: ApiError = {
+                message: refreshErr?.message || 'Network connection failed.',
+                error_code: 'NETWORK_ERROR',
+                statusCode: 0,
+              };
+              onRefreshFailed(networkError);
+              throw networkError;
             }
           } else {
             // Queue ongoing concurrent request to wait for in-flight refresh

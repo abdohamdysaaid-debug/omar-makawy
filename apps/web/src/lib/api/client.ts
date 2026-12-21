@@ -101,16 +101,54 @@ export function storeUser(user: any): void {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
-let isRefreshing = false;
-let refreshSubscribers: Array<(token: string) => void> = [];
+const TERMINAL_AUTH_ERROR_CODES = new Set([
+  'SESSION_EVICTED',
+  'ACCOUNT_BLOCKED',
+  'ACCOUNT_SUSPENDED',
+  'SESSION_EXPIRED',
+  'INVALID_SESSION',
+  'USER_NOT_FOUND',
+  'REFRESH_TOKEN_REPLAY',
+]);
 
-function subscribeTokenRefresh(cb: (token: string) => void) {
-  refreshSubscribers.push(cb);
+let isRefreshing = false;
+let refreshSubscribers: Array<{
+  resolve: (token: string) => void;
+  reject: (err: ApiError) => void;
+}> = [];
+
+function subscribeTokenRefresh(
+  resolve: (token: string) => void,
+  reject: (err: ApiError) => void
+) {
+  refreshSubscribers.push({ resolve, reject });
 }
 
 function onRefreshed(newToken: string) {
-  refreshSubscribers.map((cb) => cb(newToken));
+  refreshSubscribers.forEach(({ resolve }) => resolve(newToken));
   refreshSubscribers = [];
+}
+
+function onRefreshFailed(err: ApiError) {
+  refreshSubscribers.forEach(({ reject }) => reject(err));
+  refreshSubscribers = [];
+}
+
+function dispatchSessionEvicted(message?: string) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent('session-evicted', {
+      detail: {
+        reason: 'SESSION_EVICTED',
+        message: message || 'تم تسجيل الدخول إلى حسابك من جهاز آخر.',
+      },
+    })
+  );
+  try {
+    const bc = new BroadcastChannel('omar_auth_channel');
+    bc.postMessage({ type: 'SESSION_EVICTED' });
+    bc.close();
+  } catch {}
 }
 
 export async function request<T>(
@@ -153,30 +191,16 @@ export async function request<T>(
 
     if (res.status === 401) {
       const rawError = await res.clone().json().catch(() => null);
+      const errCode: string | undefined = rawError?.error_code;
       const isEvicted =
-        rawError?.error_code === 'SESSION_EVICTED' ||
+        errCode === 'SESSION_EVICTED' ||
         rawError?.message?.includes('SESSION_EVICTED') ||
         rawError?.message?.includes('another device') ||
         rawError?.message?.includes('login occurred on another device');
 
       if (isEvicted) {
         clearStoredAuth();
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('session-evicted', {
-              detail: {
-                reason: 'SESSION_EVICTED',
-                message: rawError?.message || 'تم تسجيل الدخول إلى حسابك من جهاز آخر.',
-              },
-            })
-          );
-          try {
-            const bc = new BroadcastChannel('omar_auth_channel');
-            bc.postMessage({ type: 'SESSION_EVICTED' });
-            bc.close();
-          } catch {}
-        }
-
+        dispatchSessionEvicted(rawError?.message);
         const error: ApiError = {
           message: rawError?.message || 'تم تسجيل الدخول إلى حسابك من جهاز آخر.',
           error_code: 'SESSION_EVICTED',
@@ -186,7 +210,29 @@ export async function request<T>(
         throw error;
       }
 
+      if (
+        errCode === 'ACCOUNT_BLOCKED' ||
+        errCode === 'ACCOUNT_SUSPENDED' ||
+        errCode === 'USER_NOT_FOUND'
+      ) {
+        clearStoredAuth();
+        const error: ApiError = {
+          message: rawError?.message || 'تم إيقاف هذا الحساب.',
+          error_code: errCode,
+          statusCode: 401,
+          details: rawError,
+        };
+        throw error;
+      }
+
       if (retry) {
+        // If another tab already refreshed the access token, retry once with the fresh token
+        const latestToken = getStoredAccessToken();
+        if (latestToken && token && latestToken !== token) {
+          headers.set('Authorization', `Bearer ${latestToken}`);
+          return request<T>(endpoint, { ...options, headers }, false);
+        }
+
         const refreshToken = getStoredRefreshToken();
         if (refreshToken && refreshToken.trim().length > 0) {
           if (!isRefreshing) {
@@ -212,47 +258,86 @@ export async function request<T>(
                   // Retry with new token
                   headers.set('Authorization', `Bearer ${newTokens.access_token}`);
                   return request<T>(endpoint, { ...options, headers }, false);
-                } else {
-                  clearStoredAuth();
-                  isRefreshing = false;
                 }
+
+                // Unexpected empty/malformed 200 payload — treat as transient, do NOT log out
+                const transientError: ApiError = {
+                  message: 'Temporary authentication error. Please try again.',
+                  error_code: 'TRANSIENT_AUTH_ERROR',
+                  statusCode: 503,
+                };
+                isRefreshing = false;
+                onRefreshFailed(transientError);
+                throw transientError;
               } else {
                 const refreshErr = await refreshRes.json().catch(() => null);
-                if (
-                  refreshErr?.error_code === 'SESSION_EVICTED' ||
-                  refreshErr?.message?.includes('another device')
-                ) {
-                  if (typeof window !== 'undefined') {
-                    window.dispatchEvent(
-                      new CustomEvent('session-evicted', {
-                        detail: {
-                          reason: 'SESSION_EVICTED',
-                          message: refreshErr?.message || 'تم تسجيل الدخول إلى حسابك من جهاز آخر.',
-                        },
-                      })
-                    );
+                const refreshErrCode: string | undefined = refreshErr?.error_code;
+                const refreshIsEvicted =
+                  refreshErrCode === 'SESSION_EVICTED' ||
+                  refreshErr?.message?.includes('another device');
+                const isTerminalAuthError =
+                  (refreshRes.status === 401 || refreshRes.status === 403) &&
+                  (refreshIsEvicted ||
+                    (refreshErrCode ? TERMINAL_AUTH_ERROR_CODES.has(refreshErrCode) : false));
+
+                if (isTerminalAuthError) {
+                  clearStoredAuth();
+                  if (refreshIsEvicted) {
+                    dispatchSessionEvicted(refreshErr?.message);
                   }
+                  const authError: ApiError = {
+                    message: refreshErr?.message || 'Session ended. Please sign in again.',
+                    error_code: refreshErrCode || 'SESSION_EXPIRED',
+                    statusCode: refreshRes.status,
+                    details: refreshErr,
+                  };
+                  isRefreshing = false;
+                  onRefreshFailed(authError);
+                  throw authError;
                 }
-                clearStoredAuth();
+
+                // Transient error (429, 5xx, restart, etc.) — keep student logged in!
+                const transientError: ApiError = {
+                  message:
+                    refreshErr?.message ||
+                    'Temporary server error while checking session. Please retry.',
+                  error_code: refreshErrCode || 'TRANSIENT_AUTH_ERROR',
+                  statusCode: refreshRes.status,
+                  details: refreshErr,
+                };
                 isRefreshing = false;
+                onRefreshFailed(transientError);
+                throw transientError;
               }
-            } catch {
-              clearStoredAuth();
+            } catch (refreshCatchErr: any) {
+              if (typeof refreshCatchErr?.statusCode === 'number' && refreshCatchErr?.error_code) {
+                throw refreshCatchErr;
+              }
+              // Network error during refresh — keep student logged in!
+              const networkError: ApiError = {
+                message: refreshCatchErr?.message || 'Network connection failed.',
+                error_code: 'NETWORK_ERROR',
+                statusCode: 0,
+                details: refreshCatchErr,
+              };
               isRefreshing = false;
+              onRefreshFailed(networkError);
+              throw networkError;
             }
           } else {
             // Wait for the active refresh to finish
             return new Promise<T>((resolve, reject) => {
-              subscribeTokenRefresh((newToken) => {
-                headers.set('Authorization', `Bearer ${newToken}`);
-                request<T>(endpoint, { ...options, headers }, false)
-                  .then(resolve)
-                  .catch(reject);
-              });
+              subscribeTokenRefresh(
+                (newToken) => {
+                  headers.set('Authorization', `Bearer ${newToken}`);
+                  request<T>(endpoint, { ...options, headers }, false)
+                    .then(resolve)
+                    .catch(reject);
+                },
+                (err) => reject(err)
+              );
             });
           }
-        } else {
-          clearStoredAuth();
         }
       }
     }

@@ -169,6 +169,30 @@ function mapUserToStudent(user: User): Student {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const DEFINITIVE_AUTH_ERROR_CODES = new Set([
+  'SESSION_EVICTED',
+  'ACCOUNT_BLOCKED',
+  'ACCOUNT_SUSPENDED',
+  'SESSION_EXPIRED',
+  'INVALID_SESSION',
+  'USER_NOT_FOUND',
+  'REFRESH_TOKEN_REPLAY',
+]);
+
+function isDefinitiveAuthError(err: any): boolean {
+  const errCode: string | undefined = err?.error_code;
+  if (errCode && DEFINITIVE_AUTH_ERROR_CODES.has(errCode)) {
+    return true;
+  }
+  const msg = typeof err?.message === 'string' ? err.message : '';
+  return (
+    msg.includes('another device') ||
+    msg.includes('SESSION_EVICTED') ||
+    msg.includes('ACCOUNT_BLOCKED') ||
+    msg.includes('blocked')
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [student, setStudent] = useState<Student | null>(null);
@@ -214,12 +238,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setStudent(null);
           }
         }
-      } catch {
-        if (isMounted) {
+      } catch (err: any) {
+        if (isMounted && isDefinitiveAuthError(err)) {
+          // Only log out when server explicitly revoked/evicted/blocked the session
           clearStoredAuth();
           setIsAuthenticated(false);
           setStudent(null);
         }
+        // On network errors / 5xx / 429, keep the student logged in using cached session
       } finally {
         if (isMounted) {
           setIsInitialized(true);
@@ -248,20 +274,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await apiClient.get('/auth/session-status');
       } catch (err: any) {
-        const errCode = err?.error_code;
-        if (
-          errCode === 'SESSION_EVICTED' ||
-          errCode === 'ACCOUNT_BLOCKED' ||
-          errCode === 'ACCOUNT_SUSPENDED' ||
-          errCode === 'SESSION_EXPIRED' ||
-          errCode === 'INVALID_SESSION' ||
-          errCode === 'USER_NOT_FOUND' ||
-          err?.statusCode === 401 ||
-          err?.message?.includes('another device') ||
-          err?.message?.includes('SESSION_EVICTED') ||
-          err?.message?.includes('ACCOUNT_BLOCKED') ||
-          err?.message?.includes('blocked')
-        ) {
+        if (isDefinitiveAuthError(err)) {
           setIsAuthenticated(false);
           setStudent(null);
           clearStoredAuth();
