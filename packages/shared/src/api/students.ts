@@ -96,6 +96,20 @@ export function createStudentsApi(client = defaultApiClient) {
       );
     },
 
+    async deleteStudent(
+      id: string,
+      academicYearId?: string
+    ): Promise<{ success: boolean; id: string; message: string }> {
+      const options: RequestOptions = {};
+      if (academicYearId) {
+        options.academicYearId = academicYearId;
+      }
+      return client.delete<{ success: boolean; id: string; message: string }>(
+        `/admin/students/${id}`,
+        options
+      );
+    },
+
     async generatePasswordResetLink(
       id: string,
       academicYearId?: string

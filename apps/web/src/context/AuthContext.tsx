@@ -248,10 +248,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await apiClient.get('/auth/session-status');
       } catch (err: any) {
+        const errCode = err?.error_code;
         if (
-          err?.error_code === 'SESSION_EVICTED' ||
+          errCode === 'SESSION_EVICTED' ||
+          errCode === 'ACCOUNT_BLOCKED' ||
+          errCode === 'ACCOUNT_SUSPENDED' ||
+          errCode === 'SESSION_EXPIRED' ||
+          errCode === 'INVALID_SESSION' ||
+          errCode === 'USER_NOT_FOUND' ||
+          err?.statusCode === 401 ||
           err?.message?.includes('another device') ||
-          err?.message?.includes('SESSION_EVICTED')
+          err?.message?.includes('SESSION_EVICTED') ||
+          err?.message?.includes('ACCOUNT_BLOCKED') ||
+          err?.message?.includes('blocked')
         ) {
           setIsAuthenticated(false);
           setStudent(null);

@@ -22,6 +22,8 @@ import {
   AlertTriangle,
   UserCheck,
   HardDrive,
+  Ban,
+  Trash2,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -66,6 +68,9 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
   const [isStatusOpen, setIsStatusOpen] = useState<boolean>(false);
   const [isResetPwdOpen, setIsResetPwdOpen] = useState<boolean>(false);
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
+  const [isBlocking, setIsBlocking] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
 
@@ -125,6 +130,7 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
 
   const handleEditSuccess = (updated: StudentDetail) => {
     setStudent(updated);
+    setActionErrorMessage(null);
     setActionSuccessMessage(
       isAr ? 'تم حفظ تعديلات بيانات الطالب بنجاح.' : 'Student updated successfully.'
     );
@@ -139,12 +145,63 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
         is_active: res.is_active,
       });
     }
+    setActionErrorMessage(null);
     setActionSuccessMessage(
       isAr
         ? `تم تحديث حالة الحساب إلى "${res.status}" بنجاح.`
         : `Student status changed to "${res.status}".`
     );
     setTimeout(() => setActionSuccessMessage(null), 4000);
+  };
+
+  const handleQuickBlockToggle = async () => {
+    if (!student || isBlocking) return;
+    const isBlocked = student.status === 'BLOCKED';
+    const targetStatus = isBlocked ? 'ACTIVE' : 'BLOCKED';
+    const confirmMsg = isBlocked
+      ? (isAr ? `هل تريد فك حظر الطالب "${student.full_name}"؟` : `Unblock "${student.full_name}"?`)
+      : (isAr
+          ? `هل أنت متأكد من حظر الطالب "${student.full_name}" نهائياً وإنهاء جميع جلساته؟`
+          : `Block "${student.full_name}" and revoke all sessions?`);
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setIsBlocking(true);
+    setActionErrorMessage(null);
+    try {
+      const res = await staffStudentsApi.updateStudentStatus(student.id, {
+        status: targetStatus,
+        reason: isBlocked ? 'تم فك الحظر من ملف الطالب' : 'تم الحظر من ملف الطالب',
+      });
+      handleStatusSuccess(res);
+    } catch (err: any) {
+      setActionErrorMessage(
+        err?.message || (isAr ? 'فشل تحديث حالة الحظر' : 'Failed to update block status')
+      );
+    } finally {
+      setIsBlocking(false);
+    }
+  };
+
+  const handleDeleteStudent = async () => {
+    if (!student || isDeleting) return;
+    const confirmMsg = isAr
+      ? `تحذير: سيتم حذف حساب الطالب "${student.full_name}" نهائياً مع جميع بياناته. هل أنت متأكد؟`
+      : `Warning: Permanently delete "${student.full_name}"?`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setIsDeleting(true);
+    setActionErrorMessage(null);
+    try {
+      await staffStudentsApi.deleteStudent(student.id);
+      router.push('/staff/students');
+    } catch (err: any) {
+      setActionErrorMessage(
+        err?.message || (isAr ? 'فشل حذف الطالب' : 'Failed to delete student')
+      );
+      setIsDeleting(false);
+    }
   };
 
   if (loading) {
@@ -212,6 +269,26 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
 
               <button
                 type="button"
+                onClick={handleQuickBlockToggle}
+                disabled={isBlocking}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                  student.status === 'BLOCKED'
+                    ? 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-700 text-emerald-300'
+                    : 'bg-rose-950/60 hover:bg-rose-900/60 border-rose-700 text-rose-300'
+                }`}
+              >
+                <Ban className="h-3.5 w-3.5" />
+                <span>
+                  {isBlocking
+                    ? isAr ? 'جاري التنفيذ...' : 'Processing...'
+                    : student.status === 'BLOCKED'
+                    ? isAr ? 'فك الحظر' : 'Unblock'
+                    : isAr ? 'حظر الطالب' : 'Block Student'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsStatusOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#171d19] hover:bg-neutral-800 border border-neutral-800 text-xs font-bold text-amber-400 transition-colors cursor-pointer"
               >
@@ -227,6 +304,20 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
                 <KeyRound className="h-3.5 w-3.5" />
                 <span>{isAr ? 'استعادة كلمة السر' : 'Reset Password'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleDeleteStudent}
+                disabled={isDeleting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>
+                  {isDeleting
+                    ? isAr ? 'جاري الحذف...' : 'Deleting...'
+                    : isAr ? 'حذف الطالب' : 'Delete'}
+                </span>
+              </button>
             </>
           )}
         </div>
@@ -237,6 +328,14 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
         <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-950/70 border border-emerald-800 text-emerald-300 text-xs font-semibold animate-in fade-in">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
           <span>{actionSuccessMessage}</span>
+        </div>
+      )}
+
+      {/* Error Notification Alert */}
+      {actionErrorMessage && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-300 text-xs font-semibold animate-in fade-in">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+          <span>{actionErrorMessage}</span>
         </div>
       )}
 

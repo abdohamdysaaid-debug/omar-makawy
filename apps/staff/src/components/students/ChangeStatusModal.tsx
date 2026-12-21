@@ -63,8 +63,7 @@ export function ChangeStatusModal({
         {
           status,
           reason: reason.trim() || undefined,
-        },
-        student.academic_year_id || undefined
+        }
       );
       onSuccess(response);
       onClose();
@@ -83,20 +82,20 @@ export function ChangeStatusModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className="relative w-full max-w-md rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-md rounded-3xl bg-[#101412] border border-neutral-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         dir={isArabic ? 'rtl' : 'ltr'}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-850/50">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-neutral-800 bg-[#151c18]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/20">
+            <div className="p-2.5 rounded-2xl bg-brand-500/10 text-brand-400 border border-brand-500/20">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+              <h3 className="text-base font-bold text-white">
                 {isArabic ? 'تغيير حالة حساب الطالب' : 'Change Student Status'}
               </h3>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              <p className="text-xs text-neutral-400">
                 {student.full_name}
               </p>
             </div>
@@ -104,7 +103,7 @@ export function ChangeStatusModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            className="p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -113,29 +112,66 @@ export function ChangeStatusModal({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto text-xs">
           {error && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 font-semibold">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-950/50 border border-red-800 text-red-300 font-semibold">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Current Status Indicator */}
-          <div className="flex items-center justify-between p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/80">
-            <span className="font-medium text-neutral-600 dark:text-neutral-400">
+          <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#171d19] border border-neutral-800">
+            <span className="font-medium text-neutral-400">
               {isArabic ? 'الحالة الحالية:' : 'Current Status:'}
             </span>
             <StatusBadge status={student.status} isArabic={isArabic} />
           </div>
 
+          {/* Quick Status Buttons */}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setStatus('ACTIVE')}
+              className={`py-2 px-2 rounded-xl font-bold text-[11px] border transition-all cursor-pointer ${
+                status === 'ACTIVE'
+                  ? 'bg-emerald-600 text-white border-emerald-500'
+                  : 'bg-[#171d19] text-emerald-400 border-neutral-800 hover:border-emerald-700'
+              }`}
+            >
+              {isArabic ? 'نشط' : 'Active'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('SUSPENDED')}
+              className={`py-2 px-2 rounded-xl font-bold text-[11px] border transition-all cursor-pointer ${
+                status === 'SUSPENDED'
+                  ? 'bg-amber-600 text-white border-amber-500'
+                  : 'bg-[#171d19] text-amber-400 border-neutral-800 hover:border-amber-700'
+              }`}
+            >
+              {isArabic ? 'تعليق مؤقت' : 'Suspend'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('BLOCKED')}
+              className={`py-2 px-2 rounded-xl font-bold text-[11px] border transition-all cursor-pointer ${
+                status === 'BLOCKED'
+                  ? 'bg-rose-600 text-white border-rose-500'
+                  : 'bg-[#171d19] text-rose-400 border-neutral-800 hover:border-rose-700'
+              }`}
+            >
+              {isArabic ? 'حظر نهائي' : 'Block'}
+            </button>
+          </div>
+
           {/* New Status Select */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-200">
+            <label className="block text-xs font-bold text-neutral-200">
               {isArabic ? 'الحالة الجديدة للحساب *' : 'New Account Status *'}
             </label>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as StudentAccountStatus)}
-              className="block w-full rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 py-2.5 px-3.5 text-xs font-semibold text-neutral-900 dark:text-white focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 transition-colors cursor-pointer"
+              className="block w-full rounded-xl border border-neutral-700 bg-[#171d19] py-2.5 px-3.5 text-xs font-semibold text-white focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 transition-colors cursor-pointer"
             >
               <option value="ACTIVE">{isArabic ? 'نشط ومفعّل (ACTIVE)' : 'Active'}</option>
               <option value="PENDING_APPROVAL">{isArabic ? 'بانتظار المراجعة (PENDING_APPROVAL)' : 'Pending Approval'}</option>
