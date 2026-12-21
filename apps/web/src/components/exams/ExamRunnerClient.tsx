@@ -501,7 +501,7 @@ export default function ExamRunnerClient({ examId }: ExamRunnerClientProps) {
               </div>
             </div>
 
-            {/* Retake & Availability Alert Banners */}
+            {/* Retake, Expiration & Availability Alert Banners */}
             {isFutureAvailable && (
               <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 rounded-2xl text-xs font-bold text-amber-800 dark:text-amber-300 max-w-md mx-auto flex items-center justify-center gap-2">
                 <Calendar className="w-4 h-4 shrink-0" />
@@ -512,7 +512,17 @@ export default function ExamRunnerClient({ examId }: ExamRunnerClientProps) {
               </div>
             )}
 
-            {!isFutureAvailable && exam.canRetake === false && (
+            {!isFutureAvailable && isExpired && (
+              <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 rounded-2xl text-xs font-bold text-rose-800 dark:text-rose-300 max-w-md mx-auto flex items-center justify-center gap-2">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>
+                  انتهى هذا الامتحان
+                  {exam.expires_at ? ` في ${new Date(exam.expires_at).toLocaleString('ar-EG')}` : ''}. لا يمكن بدء أو تقديم إجابات جديدة.
+                </span>
+              </div>
+            )}
+
+            {!isFutureAvailable && !isExpired && exam.canRetake === false && (
               <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 rounded-2xl text-xs font-bold text-rose-800 dark:text-rose-300 max-w-md mx-auto flex items-center justify-center gap-2">
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>{exam.retakeReason || 'لقد قمت بإجراء هذا الامتحان مسبقاً، وغير مسموح بالإعادة.'}</span>
@@ -535,7 +545,13 @@ export default function ExamRunnerClient({ examId }: ExamRunnerClientProps) {
                   className="w-full sm:w-auto px-8 py-3.5 bg-gray-300 dark:bg-gray-800 text-gray-500 dark:text-gray-400 rounded-2xl text-sm font-black cursor-not-allowed flex items-center justify-center gap-2 mx-auto"
                 >
                   <Lock className="w-4 h-4" />
-                  <span>الامتحان غير متاح للإعادة</span>
+                  <span>
+                    {isExpired
+                      ? 'انتهى الامتحان'
+                      : isFutureAvailable
+                      ? 'الامتحان لم يبدأ بعد'
+                      : 'الامتحان غير متاح للإعادة'}
+                  </span>
                 </button>
               )}
             </div>

@@ -345,6 +345,43 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
                         icon: const Icon(Icons.visibility_rounded, size: 16),
                         label: const Text('مراجعة الإجابات'),
                       ),
+                    ] else if (exam.isExpired) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withOpacity(isDark ? 0.2 : 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'انتهى',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: null,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                        icon: const Icon(Icons.lock_rounded, size: 16),
+                        label: const Text('انتهى الامتحان'),
+                      ),
+                    ] else if (!exam.isAvailable) ...[
+                      const Text(
+                        'لم يبدأ بعد',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentGoldDark),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: null,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                        icon: const Icon(Icons.schedule_rounded, size: 16),
+                        label: const Text('قريباً'),
+                      ),
                     ] else ...[
                       const Text(
                         'جاهز لبدء الاختبار',

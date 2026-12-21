@@ -82,6 +82,12 @@ class ExamModel {
   final String? lectureId;
   final String? courseId;
   final String? packageId;
+  final bool isExpired;
+  final bool isAvailable;
+  final bool canRetake;
+  final String? expiresAt;
+  final String? availableAt;
+  final String? retakeReason;
 
   ExamModel({
     required this.id,
@@ -98,6 +104,12 @@ class ExamModel {
     this.lectureId,
     this.courseId,
     this.packageId,
+    this.isExpired = false,
+    this.isAvailable = true,
+    this.canRetake = true,
+    this.expiresAt,
+    this.availableAt,
+    this.retakeReason,
   });
 
   double? get score => myScore;
@@ -120,21 +132,47 @@ class ExamModel {
       return int.tryParse(val.toString()) ?? def;
     }
 
+    final latestSub = json['latestSubmission'] as Map<String, dynamic>?;
+    final expiresAtStr = json['expires_at']?.toString();
+    final availableAtStr = json['available_at']?.toString();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final parsedExpired = json['isExpired'] == true ||
+        (expiresAtStr != null &&
+            DateTime.tryParse(expiresAtStr) != null &&
+            DateTime.parse(expiresAtStr).millisecondsSinceEpoch < nowMs);
+    final parsedAvailable = json['isAvailable'] != false &&
+        (availableAtStr == null ||
+            DateTime.tryParse(availableAtStr) == null ||
+            DateTime.parse(availableAtStr).millisecondsSinceEpoch <= nowMs);
+
     return ExamModel(
       id: json['id']?.toString() ?? '',
-      title: json['title']?.toString() ?? json['name']?.toString() ?? '',
-      description: json['description']?.toString(),
+      title: json['title_ar']?.toString() ?? json['title']?.toString() ?? json['name']?.toString() ?? '',
+      description: json['description_ar']?.toString() ?? json['description']?.toString(),
       durationMinutes: parseInt(json['duration_minutes'] ?? json['duration'], 30),
-      totalScore: parseDouble(json['total_score'] ?? json['total_points'], 100.0),
+      totalScore: parseDouble(latestSub?['total_points'] ?? json['total_score'] ?? json['total_points'], 100.0),
       passingScore: parseDouble(json['passing_score'] ?? json['pass_percentage'], 50.0),
-      hasSubmitted: json['has_submitted'] == true || json['my_submission'] != null,
-      myScore: json['my_score'] != null ? parseDouble(json['my_score']) : null,
-      isPassed: json['is_passed'] as bool?,
-      questionsCount: parseInt(json['questions_count'] ?? qList.length),
+      hasSubmitted: json['has_submitted'] == true ||
+          json['my_submission'] != null ||
+          latestSub != null ||
+          parseInt(json['attemptsCount']) > 0,
+      myScore: latestSub?['score'] != null
+          ? parseDouble(latestSub!['score'])
+          : json['my_score'] != null
+              ? parseDouble(json['my_score'])
+              : null,
+      isPassed: (latestSub?['is_passed'] ?? json['is_passed']) as bool?,
+      questionsCount: parseInt(json['question_count'] ?? json['questions_count'] ?? qList.length),
       questions: qList,
       lectureId: json['lecture_id']?.toString(),
       courseId: json['course_id']?.toString(),
       packageId: json['package_id']?.toString(),
+      isExpired: parsedExpired,
+      isAvailable: parsedAvailable,
+      canRetake: json['canRetake'] != false && !parsedExpired && parsedAvailable,
+      expiresAt: expiresAtStr,
+      availableAt: availableAtStr,
+      retakeReason: json['retakeReason']?.toString(),
     );
   }
 }

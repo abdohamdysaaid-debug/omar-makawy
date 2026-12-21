@@ -57,6 +57,22 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
       final response = await _apiService.get('/exams/${widget.examId}');
       if (response is Map<String, dynamic>) {
         final exam = ExamModel.fromJson(response);
+        if (!widget.isReadOnly && exam.isExpired) {
+          setState(() {
+            _exam = exam;
+            _errorMessage = 'انتهى هذا الامتحان ولا يمكن الدخول إليه.';
+            _isLoading = false;
+          });
+          return;
+        }
+        if (!widget.isReadOnly && !exam.isAvailable) {
+          setState(() {
+            _exam = exam;
+            _errorMessage = 'هذا الامتحان لم يبدأ بعد.';
+            _isLoading = false;
+          });
+          return;
+        }
         setState(() {
           _exam = exam;
           _isLoading = false;
