@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Play,
   Pause,
@@ -37,9 +37,18 @@ export function SecureCustomPlayer({
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  // Freeze initial start time for this mounted video so async resumePosition updates never reload the iframe
+  const initialStartRef = useRef<number>(
+    initialDuration > 0 && resumePosition >= initialDuration - 5
+      ? 0
+      : Math.max(0, Math.floor(resumePosition || 0))
+  );
+
+  const [origin, setOrigin] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(resumePosition);
-  const [duration, setDuration] = useState<number>(initialDuration || 0);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(initialStartRef.current);
+  const [duration, setDuration] = useState<number>(initialDuration > 0 ? initialDuration : 0);
   const [volume, setVolume] = useState(100);
   const [isMuted, setIsMuted] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -49,13 +58,59 @@ export function SecureCustomPlayer({
   const [centerFeedback, setCenterFeedback] = useState<'play' | 'pause' | null>(null);
 
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const maxWatchedTimeRef = useRef<number>(resumePosition || 0);
+  const isSeekingRef = useRef<boolean>(false);
+  const lastSeekDragValueRef = useRef<number | null>(null);
+  const pendingSeekRef = useRef<{ target: number; expiresAt: number } | null>(null);
+  const pendingInitialSeekRef = useRef<number | null>(
+    initialStartRef.current > 0 ? initialStartRef.current : null
+  );
+  const hasStartedPlaybackRef = useRef<boolean>(false);
+  const isPlayingRef = useRef<boolean>(false);
+  const durationRef = useRef<number>(initialDuration > 0 ? initialDuration : 0);
+  const playbackSpeedRef = useRef<number>(1);
+  const lastSyncedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setOrigin(window.location.origin);
+    }
+  }, []);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed;
+  }, [playbackSpeed]);
+
+  useEffect(() => {
+    if (initialDuration > 0 && durationRef.current === 0) {
+      durationRef.current = initialDuration;
+      setDuration(initialDuration);
+    }
+  }, [initialDuration]);
+
+  // Clear controls auto-hide timer on unmount
+  useEffect(() => {
+    return () => {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    };
+  }, []);
+
+  const scheduleHideControls = useCallback(() => {
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    controlsTimeoutRef.current = setTimeout(() => {
+      setShowControls(false);
+      setShowSpeedMenu(false);
+    }, 11000);
+  }, []);
 
   // Send JSON-RPC command to YouTube iframe API
   const sendCommand = useCallback((func: string, args: any[] = []) => {
     if (iframeRef.current?.contentWindow) {
       iframeRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
+        JSON.stringify({ event: 'command', func, args, id: 1, channel: 'widget' }),
         '*'
       );
     }
@@ -64,71 +119,105 @@ export function SecureCustomPlayer({
   const sendListening = useCallback(() => {
     if (iframeRef.current?.contentWindow) {
       iframeRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: 'listening' }),
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
         '*'
       );
     }
   }, []);
+
+  const handleIframeLoad = useCallback(() => {
+    sendListening();
+    sendCommand('getDuration');
+    sendCommand('getCurrentTime');
+  }, [sendListening, sendCommand]);
 
   // Sync state changes back to parent
   useEffect(() => {
     onStateChange?.(isPlaying);
   }, [isPlaying, onStateChange]);
 
+  const effectiveDuration = duration > 0 ? duration : initialDuration > 0 ? initialDuration : 0;
+
   useEffect(() => {
-    onTimeUpdate?.(currentTime, duration);
-  }, [currentTime, duration, onTimeUpdate]);
+    onTimeUpdate?.(currentTime, effectiveDuration);
+  }, [currentTime, effectiveDuration, onTimeUpdate]);
 
   // Handle Play / Pause Toggle
   const togglePlay = useCallback(() => {
-    if (isPlaying) {
+    setHasInteracted(true);
+    if (isPlayingRef.current) {
       sendCommand('pauseVideo');
       setIsPlaying(false);
       setCenterFeedback('pause');
       setShowControls(true);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     } else {
+      // If video was at the very end, restart from 0
+      if (durationRef.current > 0 && currentTime >= durationRef.current - 1) {
+        pendingSeekRef.current = { target: 0, expiresAt: Date.now() + 2500 };
+        pendingInitialSeekRef.current = null;
+        setCurrentTime(0);
+        sendCommand('seekTo', [0, true]);
+      } else if (pendingInitialSeekRef.current !== null) {
+        sendCommand('seekTo', [pendingInitialSeekRef.current, true]);
+      }
       sendCommand('playVideo');
       setIsPlaying(true);
       setCenterFeedback('play');
-      // Set 11-second auto-hide timeout when starting play
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-      controlsTimeoutRef.current = setTimeout(() => {
-        setShowControls(false);
-        setShowSpeedMenu(false);
-      }, 11000);
+      scheduleHideControls();
     }
     setTimeout(() => setCenterFeedback(null), 800);
-  }, [isPlaying, sendCommand]);
+  }, [currentTime, scheduleHideControls, sendCommand]);
 
-  // Keep maxWatchedTimeRef updated as video plays forward
+  // Free Seek helper: Allows seeking freely anywhere from 0 to duration without snapping back
+  const commitSeek = useCallback(
+    (rawSeconds: number) => {
+      const maxDur = durationRef.current > 0 ? durationRef.current : initialDuration;
+      const target =
+        maxDur > 0 ? Math.max(0, Math.min(maxDur, rawSeconds)) : Math.max(0, rawSeconds);
+
+      setHasInteracted(true);
+      setCurrentTime(target);
+      lastSyncedAtRef.current = Date.now();
+      pendingSeekRef.current = { target, expiresAt: Date.now() + 2500 };
+      setShowControls(true);
+
+      if (!hasStartedPlaybackRef.current) {
+        pendingInitialSeekRef.current = target;
+        sendCommand('seekTo', [target, true]);
+        sendCommand('playVideo');
+        setIsPlaying(true);
+        scheduleHideControls();
+      } else {
+        pendingInitialSeekRef.current = null;
+        sendCommand('seekTo', [target, true]);
+        if (isPlayingRef.current) {
+          scheduleHideControls();
+        }
+      }
+    },
+    [initialDuration, scheduleHideControls, sendCommand]
+  );
+
+  // Release drag reliably even if pointer leaves the slider
   useEffect(() => {
-    if (currentTime > maxWatchedTimeRef.current) {
-      maxWatchedTimeRef.current = currentTime;
-    }
-  }, [currentTime]);
-
-  // Strict Seek helper: Prevents forward seeking beyond watched time and accidental reset to 0
-  const handleSeek = (seconds: number) => {
-    const maxAllowed = maxWatchedTimeRef.current;
-
-    // 1. Block any attempt to seek forward beyond watched position
-    if (seconds > maxAllowed + 2) {
-      sendCommand('seekTo', [maxAllowed, true]);
-      setCurrentTime(maxAllowed);
-      return;
-    }
-
-    // 2. Prevent accidental reset to 0 if student clicks on the progress bar when already deep into the video
-    if (seconds < 2 && maxAllowed > 5) {
-      sendCommand('seekTo', [currentTime, true]);
-      return;
-    }
-
-    const safeTarget = Math.max(0, Math.min(maxAllowed, seconds));
-    setCurrentTime(safeTarget);
-    sendCommand('seekTo', [safeTarget, true]);
-  };
+    const handleWindowPointerUp = () => {
+      if (isSeekingRef.current) {
+        isSeekingRef.current = false;
+        if (lastSeekDragValueRef.current !== null) {
+          const target = lastSeekDragValueRef.current;
+          lastSeekDragValueRef.current = null;
+          commitSeek(target);
+        }
+      }
+    };
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    window.addEventListener('pointercancel', handleWindowPointerUp);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+      window.removeEventListener('pointercancel', handleWindowPointerUp);
+    };
+  }, [commitSeek]);
 
   // Speed Helper
   const handleSpeedChange = (speed: number) => {
@@ -181,21 +270,25 @@ export function SecureCustomPlayer({
       setIsFullscreen(!!document.fullscreenElement);
       setShowControls(true);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-      if (isPlaying) {
-        controlsTimeoutRef.current = setTimeout(() => {
-          setShowControls(false);
-          setShowSpeedMenu(false);
-        }, 11000);
+      if (isPlayingRef.current) {
+        scheduleHideControls();
       }
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, [isPlaying]);
+  }, [scheduleHideControls]);
 
   // Listen to postMessage from YouTube iframe
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       if (!event.data) return;
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
+      if (event.origin && !event.origin.includes('youtube')) {
+        return;
+      }
+
       let data: any = event.data;
       if (typeof data === 'string') {
         try {
@@ -209,60 +302,150 @@ export function SecureCustomPlayer({
         sendListening();
         sendCommand('getDuration');
         sendCommand('getCurrentTime');
+        if (data.info && typeof data.info.duration === 'number' && data.info.duration > 0) {
+          durationRef.current = data.info.duration;
+          setDuration(data.info.duration);
+        }
       }
 
       if (data.event === 'onStateChange') {
         // 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 3 = BUFFERING
         if (data.info === 1) {
+          hasStartedPlaybackRef.current = true;
+          setHasInteracted(true);
           setIsPlaying(true);
           setShowControls(true);
-          if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-          controlsTimeoutRef.current = setTimeout(() => {
-            setShowControls(false);
-            setShowSpeedMenu(false);
-          }, 11000);
-        } else if (data.info === 2 || data.info === 0) {
+          scheduleHideControls();
+          if (playbackSpeedRef.current !== 1) {
+            sendCommand('setPlaybackRate', [playbackSpeedRef.current]);
+          }
+        } else if (data.info === 2) {
+          hasStartedPlaybackRef.current = true;
           setIsPlaying(false);
           setShowControls(true);
           if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-        }
-        if (data.info === 0 && duration > 0) {
-          setCurrentTime(duration);
+        } else if (data.info === 0) {
+          hasStartedPlaybackRef.current = true;
+          setIsPlaying(false);
+          setShowControls(true);
+          if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+          if (durationRef.current > 0) {
+            pendingSeekRef.current = null;
+            setCurrentTime(durationRef.current);
+            lastSyncedAtRef.current = Date.now();
+          }
         }
       }
 
       // Continuous telemetry infoDelivery
       if (data.info && typeof data.info === 'object') {
         if (typeof data.info.duration === 'number' && data.info.duration > 0) {
+          durationRef.current = data.info.duration;
           setDuration(data.info.duration);
         }
-        if (typeof data.info.currentTime === 'number') {
-          setCurrentTime(data.info.currentTime);
-        }
+
         if (typeof data.info.playerState === 'number') {
           if (data.info.playerState === 1) {
+            hasStartedPlaybackRef.current = true;
+            setHasInteracted(true);
             setIsPlaying(true);
-          }
-          if (data.info.playerState === 2) {
+          } else if (data.info.playerState === 2) {
+            hasStartedPlaybackRef.current = true;
             setIsPlaying(false);
             setShowControls(true);
             if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+          } else if (data.info.playerState === 0) {
+            hasStartedPlaybackRef.current = true;
+            setIsPlaying(false);
+            setShowControls(true);
+            if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+            if (durationRef.current > 0) {
+              pendingSeekRef.current = null;
+              setCurrentTime(durationRef.current);
+              lastSyncedAtRef.current = Date.now();
+              return;
+            }
           }
+        }
+
+        if (typeof data.info.currentTime === 'number' && !isSeekingRef.current) {
+          const reported = Math.max(0, data.info.currentTime);
+          const now = Date.now();
+
+          if (pendingInitialSeekRef.current !== null && isPlayingRef.current) {
+            const target = pendingInitialSeekRef.current;
+            if (Math.abs(reported - target) <= 3) {
+              pendingInitialSeekRef.current = null;
+              pendingSeekRef.current = null;
+              setCurrentTime(reported);
+              lastSyncedAtRef.current = now;
+            } else {
+              pendingInitialSeekRef.current = null;
+              pendingSeekRef.current = { target, expiresAt: now + 2500 };
+              sendCommand('seekTo', [target, true]);
+            }
+            return;
+          }
+
+          if (pendingSeekRef.current) {
+            const { target, expiresAt } = pendingSeekRef.current;
+            if (Math.abs(reported - target) <= 2.5 || now > expiresAt) {
+              pendingSeekRef.current = null;
+              setCurrentTime(
+                durationRef.current > 0 ? Math.min(durationRef.current, reported) : reported
+              );
+              lastSyncedAtRef.current = now;
+            }
+            // Otherwise ignore stale pre-seek timestamp from YouTube
+            return;
+          }
+
+          setCurrentTime(
+            durationRef.current > 0 ? Math.min(durationRef.current, reported) : reported
+          );
+          lastSyncedAtRef.current = now;
         }
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [duration, sendListening, sendCommand]);
+  }, [scheduleHideControls, sendListening, sendCommand]);
 
-  // Periodic heartbeat sync to query exact duration and current time from YouTube iframe
+  // Smooth local timer tick while playing so counter never stalls between YouTube infoDelivery events
+  useEffect(() => {
+    if (!isPlaying) return;
+    let lastTick = Date.now();
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const deltaSec = (now - lastTick) / 1000;
+      lastTick = now;
+
+      if (isSeekingRef.current || pendingSeekRef.current) return;
+      if (now - lastSyncedAtRef.current < 450) return;
+
+      setCurrentTime((prev) => {
+        const next = prev + deltaSec * playbackSpeedRef.current;
+        if (durationRef.current > 0) {
+          return Math.min(durationRef.current, next);
+        }
+        return next;
+      });
+    }, 250);
+
+    return () => clearInterval(timer);
+  }, [isPlaying]);
+
+  // Periodic heartbeat sync to ensure YouTube listening channel remains active
   useEffect(() => {
     sendListening();
     const interval = setInterval(() => {
-      sendListening();
-      if (iframeRef.current?.contentWindow) {
+      if (durationRef.current === 0) {
+        sendListening();
         sendCommand('getDuration');
+      }
+      if (isPlayingRef.current && iframeRef.current?.contentWindow) {
         sendCommand('getCurrentTime');
       }
     }, 1000);
@@ -272,7 +455,8 @@ export function SecureCustomPlayer({
 
   // Format seconds to MM:SS or HH:MM:SS
   const formatTime = (seconds: number) => {
-    const sec = Math.floor(seconds || 0);
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const sec = Math.floor(seconds);
     const hrs = Math.floor(sec / 3600);
     const mins = Math.floor((sec % 3600) / 60);
     const secs = sec % 60;
@@ -283,12 +467,32 @@ export function SecureCustomPlayer({
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  const effectiveDuration = duration > 0 ? duration : initialDuration > 0 ? initialDuration : 0;
+  const progressPercent =
+    effectiveDuration > 0
+      ? Math.max(0, Math.min(100, (currentTime / effectiveDuration) * 100))
+      : 0;
 
-  // Embed URL with controls=0 (Hides YouTube title, share, logo, and native control bar)
-  const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&controls=0&rel=0&playsinline=1&modestbranding=1&showinfo=0&iv_load_policy=3&disablekb=1&fs=0${
-    resumePosition > 0 ? `&start=${Math.floor(resumePosition)}` : ''
-  }`;
+  // Frozen embed URL (only changes if videoId or origin changes) with controls=0
+  const embedUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      enablejsapi: '1',
+      controls: '0',
+      rel: '0',
+      playsinline: '1',
+      modestbranding: '1',
+      iv_load_policy: '3',
+      disablekb: '1',
+      fs: '0',
+      widgetid: '1',
+    });
+    if (origin) {
+      params.set('origin', origin);
+    }
+    if (initialStartRef.current > 0) {
+      params.set('start', String(initialStartRef.current));
+    }
+    return `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+  }, [videoId, origin]);
 
   return (
     <div
@@ -296,13 +500,16 @@ export function SecureCustomPlayer({
       className="relative w-full aspect-video rounded-3xl overflow-hidden bg-black border-2 border-[#0d6e4f]/40 dark:border-emerald-500/30 shadow-2xl group select-none font-cairo"
     >
       {/* 1. Underlying YouTube IFrame with controls=0 */}
-      <iframe
-        ref={iframeRef}
-        src={embedUrl}
-        title={title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        className="w-full h-full border-0 pointer-events-none"
-      />
+      {origin && (
+        <iframe
+          ref={iframeRef}
+          src={embedUrl}
+          title={title}
+          onLoad={handleIframeLoad}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          className="w-full h-full border-0 pointer-events-none"
+        />
+      )}
 
       {/* 2. FULL TRANSPARENT CLICK SHIELD (Catches 100% of clicks over video) */}
       <div
@@ -325,7 +532,7 @@ export function SecureCustomPlayer({
       )}
 
       {/* INITIAL PLAY OVERLAY (Before video starts) */}
-      {!isPlaying && currentTime === resumePosition && (
+      {!isPlaying && !hasInteracted && (
         <div
           className="absolute inset-0 z-25 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center gap-4 cursor-pointer"
           onClick={togglePlay}
@@ -372,23 +579,58 @@ export function SecureCustomPlayer({
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Interactive Progress Slider */}
-        <div className="relative group/timeline flex items-center" dir="ltr">
+        {/* Interactive Progress Slider (Free Seeking Enabled) */}
+        <div className="relative group/timeline flex items-center py-1" dir="ltr">
           <input
             type="range"
             dir="ltr"
             min={0}
-            max={effectiveDuration > 0 ? effectiveDuration : 100}
-            value={currentTime}
-            onChange={(e) => handleSeek(Number(e.target.value))}
-            className="w-full h-1.5 bg-gray-700/80 rounded-lg appearance-none cursor-pointer accent-[#0d6e4f] hover:h-2.5 transition-all"
+            max={effectiveDuration > 0 ? Math.floor(effectiveDuration) : 100}
+            step={1}
+            value={effectiveDuration > 0 ? Math.min(Math.floor(effectiveDuration), Math.floor(currentTime)) : 0}
+            disabled={effectiveDuration <= 0}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              isSeekingRef.current = true;
+              lastSeekDragValueRef.current = Number((e.target as HTMLInputElement).value);
+            }}
+            onChange={(e) => {
+              const target = Number(e.target.value);
+              lastSeekDragValueRef.current = target;
+              setCurrentTime(target);
+              if (!isSeekingRef.current) {
+                lastSeekDragValueRef.current = null;
+                commitSeek(target);
+              }
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              const target = Number((e.target as HTMLInputElement).value);
+              isSeekingRef.current = false;
+              lastSeekDragValueRef.current = null;
+              commitSeek(target);
+            }}
+            onPointerCancel={() => {
+              isSeekingRef.current = false;
+              lastSeekDragValueRef.current = null;
+            }}
+            onKeyUp={(e) => {
+              if (
+                e.key === 'ArrowLeft' ||
+                e.key === 'ArrowRight' ||
+                e.key === 'ArrowUp' ||
+                e.key === 'ArrowDown' ||
+                e.key === 'Home' ||
+                e.key === 'End'
+              ) {
+                commitSeek(Number((e.target as HTMLInputElement).value));
+              }
+            }}
+            aria-label="شريط تقدم الفيديو"
+            className="w-full h-2 bg-gray-700/80 rounded-lg appearance-none cursor-pointer accent-emerald-500 hover:h-2.5 transition-all disabled:cursor-not-allowed"
             style={{
               direction: 'ltr',
-              background: `linear-gradient(to right, #0d6e4f 0%, #10b981 ${
-                effectiveDuration > 0 ? (currentTime / effectiveDuration) * 100 : 0
-              }%, #374151 ${
-                effectiveDuration > 0 ? (currentTime / effectiveDuration) * 100 : 0
-              }%, #374151 100%)`,
+              background: `linear-gradient(to right, #0d6e4f 0%, #10b981 ${progressPercent}%, #374151 ${progressPercent}%, #374151 100%)`,
             }}
           />
         </div>
@@ -439,7 +681,7 @@ export function SecureCustomPlayer({
             </div>
 
             {/* Current / Duration Time */}
-            <span className="text-[11px] font-mono text-gray-300 ps-1" dir="ltr">
+            <span className="text-[11px] font-mono tabular-nums text-gray-300 ps-1" dir="ltr">
               {formatTime(currentTime)} / {effectiveDuration > 0 ? formatTime(effectiveDuration) : '--:--'}
             </span>
           </div>

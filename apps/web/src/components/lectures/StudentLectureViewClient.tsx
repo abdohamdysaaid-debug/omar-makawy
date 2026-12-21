@@ -147,10 +147,6 @@ export function StudentLectureViewClient({
         const rawPct = progressData.main_video?.percentage || 0;
         const mainPct = rawPct > 1 ? Math.round(rawPct) : Math.round(rawPct * 100);
         setCompletionPercentage(mainPct);
-        if (progressData.main_video?.max_position) {
-          setResumePosition(progressData.main_video.max_position);
-          currentPositionRef.current = progressData.main_video.max_position;
-        }
       } catch {
         // Non-blocking progress fetch
       }
@@ -309,6 +305,11 @@ export function StudentLectureViewClient({
 
   // Video switching & focusing helpers
   const handleSelectVideoType = (type: 'MAIN' | 'SOLUTION') => {
+    if (type !== currentVideoType) {
+      setResumePosition(0);
+      currentPositionRef.current = 0;
+      currentDurationRef.current = 0;
+    }
     setCurrentVideoType(type);
     if (videoPlayerContainerRef.current) {
       videoPlayerContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -629,7 +630,7 @@ export function StudentLectureViewClient({
         <div ref={videoPlayerContainerRef} className="w-full">
           {cleanVideoId ? (
             <SecureCustomPlayer
-              key={cleanVideoId}
+              key={`${currentVideoType}-${cleanVideoId}`}
               videoId={cleanVideoId}
               resumePosition={resumePosition}
               initialDuration={
