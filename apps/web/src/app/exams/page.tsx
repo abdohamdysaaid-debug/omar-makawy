@@ -23,7 +23,10 @@ export default function ExamsPage() {
         setLoading(true);
         const params = new URLSearchParams();
         params.set('show_in_student_menu', 'true');
-        if (academicYearId) params.set('academic_year_id', String(academicYearId));
+        const yearIdStr = academicYearId ? String(academicYearId).trim() : '';
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(yearIdStr)) {
+          params.set('academic_year_id', yearIdStr);
+        }
 
         const res = await apiClient.get<any[]>(`/exams?${params.toString()}`).catch(() => []);
         if (isMounted) {
