@@ -36,6 +36,9 @@ import {
   SystemPermissions,
   UpdateStudentStatusResponse,
   formatSectionLabel,
+  formatWhatsAppNumber,
+  formatWhatsAppUrl,
+  formatWhatsAppDisplay,
 } from '@omar-makawy/shared';
 import { staffApiClient, staffAuthApi } from '@/context/StaffAuthContext';
 import { createStudentsApi } from '@omar-makawy/shared';
@@ -759,7 +762,9 @@ export default function StaffStudentsPage() {
                 </thead>
                 <tbody className="divide-y divide-neutral-800/80 font-medium text-neutral-200">
                   {students.map((student) => {
-                    const waNumber = (student.whatsapp_phone || student.phone || '').replace(/[^0-9]/g, '');
+                    const rawWa = student.whatsapp_phone || student.phone;
+                    const waNumber = formatWhatsAppNumber(rawWa);
+                    const waDisplay = formatWhatsAppDisplay(rawWa);
                     const isPending = student.status === 'PENDING_APPROVAL';
                     const isBlocked = student.status === 'BLOCKED';
 
@@ -813,14 +818,14 @@ export default function StaffStudentsPage() {
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           {waNumber ? (
                             <a
-                              href={`https://wa.me/${waNumber}`}
+                              href={formatWhatsAppUrl(rawWa)}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center gap-1 font-mono text-emerald-400 hover:text-emerald-300 hover:underline font-semibold"
                               title={isAr ? 'فتح محادثة واتساب' : 'Open WhatsApp Chat'}
                             >
-                              <span>{student.whatsapp_phone || student.phone}</span>
+                              <span dir="ltr">{waDisplay}</span>
                             </a>
                           ) : (
                             <span className="text-neutral-500">—</span>
@@ -974,7 +979,9 @@ export default function StaffStudentsPage() {
           {/* Mobile Cards List */}
           <div className={`${mobileViewMode === 'cards' ? 'md:hidden space-y-3' : 'hidden'}`}>
             {students.map((student) => {
-              const waNumber = (student.whatsapp_phone || student.phone || '').replace(/[^0-9]/g, '');
+              const rawWa = student.whatsapp_phone || student.phone;
+              const waNumber = formatWhatsAppNumber(rawWa);
+              const waDisplay = formatWhatsAppDisplay(rawWa);
               const isPending = student.status === 'PENDING_APPROVAL';
               const isBlocked = student.status === 'BLOCKED';
 
@@ -1002,12 +1009,12 @@ export default function StaffStudentsPage() {
                       </span>
                       {waNumber && (
                         <a
-                          href={`https://wa.me/${waNumber}`}
+                          href={formatWhatsAppUrl(rawWa)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[11px] text-emerald-400 font-mono font-bold block"
                         >
-                          واتساب: {student.whatsapp_phone || student.phone}
+                          واتساب: <span dir="ltr">{waDisplay}</span>
                         </a>
                       )}
                     </div>

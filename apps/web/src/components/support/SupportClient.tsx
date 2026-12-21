@@ -17,7 +17,13 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
-import { createSupportApi, SupportTicket, TicketDetailsResponse } from '@omar-makawy/shared';
+import {
+  createSupportApi,
+  SupportTicket,
+  TicketDetailsResponse,
+  formatWhatsAppUrl,
+  formatWhatsAppDisplay,
+} from '@omar-makawy/shared';
 
 let cachedContactInfo: { whatsapp_number?: string; phone_number?: string; email?: string } = {};
 let cachedStudentTickets: SupportTicket[] = [];
@@ -143,12 +149,6 @@ export default function SupportClient() {
     }
   };
 
-  const formatWhatsappUrl = (num?: string) => {
-    if (!num) return '#';
-    const clean = num.replace(/[^0-9]/g, '');
-    return `https://wa.me/${clean}`;
-  };
-
   const statusBadges: Record<string, { label: string; bg: string; text: string }> = {
     OPEN: { label: 'مفتوحة', bg: 'bg-amber-100 dark:bg-amber-950/60', text: 'text-amber-700 dark:text-amber-400' },
     IN_PROGRESS: { label: 'جاري المتابعة', bg: 'bg-blue-100 dark:bg-blue-950/60', text: 'text-blue-700 dark:text-blue-400' },
@@ -173,7 +173,7 @@ export default function SupportClient() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {contactInfo.whatsapp_number && (
             <a
-              href={formatWhatsappUrl(contactInfo.whatsapp_number)}
+              href={formatWhatsAppUrl(contactInfo.whatsapp_number)}
               target="_blank"
               rel="noopener noreferrer"
               className="p-6 rounded-3xl bg-white dark:bg-[#131b2e] border border-gray-100 dark:border-gray-800/80 shadow-xs hover:border-emerald-500/50 transition-all flex flex-col items-center text-center space-y-3 group"
@@ -183,7 +183,7 @@ export default function SupportClient() {
               </div>
               <h3 className="font-bold text-base text-gray-900 dark:text-white">تواصل عبر واتساب</h3>
               <p className="text-xs text-gray-500 font-mono" dir="ltr">
-                {contactInfo.whatsapp_number}
+                {formatWhatsAppDisplay(contactInfo.whatsapp_number)}
               </p>
             </a>
           )}

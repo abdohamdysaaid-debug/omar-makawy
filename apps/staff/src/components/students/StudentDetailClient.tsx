@@ -35,6 +35,8 @@ import {
   formatEducationTypeLabel,
   formatStudyTypeLabel,
   formatGenderLabel,
+  formatWhatsAppUrl,
+  formatWhatsAppDisplay,
 } from '@omar-makawy/shared';
 import { staffApiClient } from '@/context/StaffAuthContext';
 import { createStudentsApi } from '@omar-makawy/shared';
@@ -377,14 +379,14 @@ export function StudentDetailClient({ studentId: propStudentId }: { studentId?: 
             {/* WhatsApp */}
             <div className="p-3.5 rounded-2xl bg-[#171d19] border border-neutral-800 space-y-1">
               <span className="text-neutral-400 block">{isAr ? 'رقم الواتساب:' : 'WhatsApp:'}</span>
-              {student.whatsapp_phone || student.phone ? (
+              {formatWhatsAppDisplay(student.whatsapp_phone || student.phone) ? (
                 <a
-                  href={`https://wa.me/${(student.whatsapp_phone || student.phone).replace(/[^0-9]/g, '')}`}
+                  href={formatWhatsAppUrl(student.whatsapp_phone || student.phone)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-mono font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
+                  className="inline-flex items-center gap-1.5 font-mono font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
                 >
-                  <span>{student.whatsapp_phone || student.phone}</span>
+                  <span dir="ltr">{formatWhatsAppDisplay(student.whatsapp_phone || student.phone)}</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 font-sans">
                     {isAr ? 'محادثة' : 'Chat'}
                   </span>
