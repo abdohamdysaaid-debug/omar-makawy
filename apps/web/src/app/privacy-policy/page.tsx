@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import EmailLink from '@/components/legal/EmailLink';
 
 export const metadata: Metadata = {
   title: { absolute: 'سياسة الخصوصية | Privacy Policy — منصة مستر عمر مكاوي' },
@@ -77,13 +78,11 @@ export default function PrivacyPolicyPage() {
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm dark:border-stone-800 dark:bg-stone-900/60">
                 <p className="text-xs font-bold text-gray-500 dark:text-gray-400">بريد الدعم والخصوصية</p>
-                <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
+                <EmailLink
+                  email={SUPPORT_EMAIL}
                   className="mt-0.5 block break-all font-extrabold text-emerald-700 underline dark:text-emerald-400"
                   dir="ltr"
-                >
-                  {SUPPORT_EMAIL}
-                </a>
+                />
               </div>
             </div>
           </header>
@@ -116,12 +115,10 @@ export default function PrivacyPolicyPage() {
               </a>
               . الجهة المسؤولة عن معالجة البيانات (Data Controller) هي{' '}
               <strong>إدارة منصة الأستاذ عمر مكاوي التعليمية</strong>. للتواصل بشأن الخصوصية أو حقوق البيانات:{' '}
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+              <EmailLink
+                email={SUPPORT_EMAIL}
                 className="font-bold text-emerald-700 underline dark:text-emerald-400"
-              >
-                {SUPPORT_EMAIL}
-              </a>
+              />
               .
             </p>
           </section>
@@ -315,9 +312,7 @@ export default function PrivacyPolicyPage() {
             <p className="leading-8">
               التطبيق موجه لطلاب المراحل الإعدادية والثانوية (13 عامًا فأكثر)، ويُطلب رقم هاتف ولي الأمر لدعم الإشراف والمتابعة الدراسية.
               للطالب أو ولي الأمر الحق في طلب الاطلاع على البيانات، أو تصحيحها، أو حذف الحساب والبيانات نهائيًا وفق القوانين المعمول بها وسياسة Google Play، عبر البريد{' '}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-emerald-700 underline dark:text-emerald-400">
-                {SUPPORT_EMAIL}
-              </a>{' '}
+              <EmailLink email={SUPPORT_EMAIL} className="font-bold text-emerald-700 underline dark:text-emerald-400" />{' '}
               أو عبر{' '}
               <Link href="/delete-account/" className="font-bold text-rose-700 underline dark:text-rose-400">
                 صفحة حذف الحساب
@@ -343,9 +338,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <p>
                 <strong>البريد الإلكتروني المعتمد للدعم والخصوصية:</strong>{' '}
-                <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-emerald-700 underline dark:text-emerald-400">
-                  {SUPPORT_EMAIL}
-                </a>
+                <EmailLink email={SUPPORT_EMAIL} className="font-bold text-emerald-700 underline dark:text-emerald-400" />
               </p>
             </div>
           </section>
@@ -377,9 +370,7 @@ export default function PrivacyPolicyPage() {
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
               <strong>Effective / Last Updated:</strong> December 21, 2026 &nbsp;|&nbsp;{' '}
               <strong>Contact:</strong>{' '}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-emerald-700 underline dark:text-emerald-400">
-                {SUPPORT_EMAIL}
-              </a>
+              <EmailLink email={SUPPORT_EMAIL} className="font-bold text-emerald-700 underline dark:text-emerald-400" />
             </p>
           </header>
 
@@ -504,9 +495,7 @@ export default function PrivacyPolicyPage() {
             <h3 className="text-xl font-black text-emerald-800 dark:text-emerald-300">6. Contact &amp; Updates</h3>
             <p className="leading-8">
               We may update this policy as features or legal obligations evolve; updates appear on this page with a revised date. For any privacy inquiry, contact <strong>Mr. Omar Meckawy Educational Platform</strong> at{' '}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-emerald-700 underline dark:text-emerald-400">
-                {SUPPORT_EMAIL}
-              </a>
+              <EmailLink email={SUPPORT_EMAIL} className="font-bold text-emerald-700 underline dark:text-emerald-400" />
               .
             </p>
           </div>
@@ -524,9 +513,7 @@ export default function PrivacyPolicyPage() {
             <Link className="text-emerald-700 underline dark:text-emerald-300" href="/support/">
               مركز الدعم والمساعدة
             </Link>
-            <a className="text-emerald-700 underline dark:text-emerald-300" href={`mailto:${SUPPORT_EMAIL}`}>
-              {SUPPORT_EMAIL}
-            </a>
+            <EmailLink email={SUPPORT_EMAIL} className="text-emerald-700 underline dark:text-emerald-300" />
           </div>
           <Link className="text-stone-600 underline dark:text-stone-400" href="/">
             العودة للرئيسية / Home

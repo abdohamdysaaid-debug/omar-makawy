@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import EmailLink from './EmailLink';
 
 const SUPPORT_EMAIL = 'support@omarmeckawy.com';
 const PACKAGE_ID = 'com.omarmakawy.student';
@@ -88,7 +89,10 @@ export default function DeleteAccountRequestBuilder() {
       </h3>
       <p className="mt-1.5 text-sm leading-7 text-gray-600 dark:text-gray-400">
         لا تقوم هذه الصفحة بتخزين أي بيانات تدخلها. عند الضغط على الزر سيتم فتح تطبيق البريد الإلكتروني لديك برسالة جاهزة موجّهة إلى{' '}
-        <code className="rounded bg-white px-1.5 py-0.5 text-xs dark:bg-stone-800">{SUPPORT_EMAIL}</code>،
+        <code
+          className="rounded bg-white px-1.5 py-0.5 text-xs dark:bg-stone-800"
+          dangerouslySetInnerHTML={{ __html: `<!--email_off-->${SUPPORT_EMAIL}<!--/email_off-->` }}
+        />،
         أو يمكنك نسخ نص الطلب وإرساله يدويًا.
       </p>
 
@@ -197,12 +201,12 @@ export default function DeleteAccountRequestBuilder() {
           >
             نسخ نص الطلب
           </button>
-          <a
+          <EmailLink
+            email={SUPPORT_EMAIL}
             href={quickMailto}
+            label="مراسلة الدعم مباشرة"
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-          >
-            مراسلة الدعم مباشرة
-          </a>
+          />
         </div>
 
         {status ? (

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import DeleteAccountRequestBuilder from '@/components/legal/DeleteAccountRequestBuilder';
+import EmailLink from '@/components/legal/EmailLink';
 
 export const metadata: Metadata = {
   title: { absolute: 'حذف الحساب والبيانات | Delete Account — منصة مستر عمر مكاوي' },
@@ -83,13 +84,11 @@ export default function DeleteAccountPage() {
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm dark:border-stone-800 dark:bg-stone-900/60">
                 <p className="text-xs font-bold text-gray-500 dark:text-gray-400">بريد طلبات الحذف</p>
-                <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
+                <EmailLink
+                  email={SUPPORT_EMAIL}
                   className="mt-0.5 block break-all font-extrabold text-emerald-700 underline dark:text-emerald-400"
                   dir="ltr"
-                >
-                  {SUPPORT_EMAIL}
-                </a>
+                />
               </div>
             </div>
           </header>
@@ -192,7 +191,7 @@ export default function DeleteAccountPage() {
               رابعًا: خطوات المعالجة بعد إرسال الطلب
             </h2>
             <ol className="list-decimal space-y-2 pe-6 leading-8">
-              <li>استلام طلبك عبر <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-emerald-700 underline dark:text-emerald-400">{SUPPORT_EMAIL}</a>.</li>
+              <li>استلام طلبك عبر <EmailLink email={SUPPORT_EMAIL} className="font-bold text-emerald-700 underline dark:text-emerald-400" />.</li>
               <li>التحقق من ملكية الحساب (قد نتواصل مع رقم الهاتف أو ولي الأمر المسجل أو البريد الإلكتروني) خلال <strong>1 إلى 3 أيام عمل</strong>.</li>
               <li>إلغاء جميع الجلسات والأجهزة المرتبطة بالحساب فور اعتماد الطلب.</li>
               <li>تنفيذ الحذف النهائي لقاعدة البيانات النشطة وإرسال إشعار تأكيد لك خلال مدة أقصاها <strong>30 يومًا</strong>.</li>
@@ -252,9 +251,7 @@ export default function DeleteAccountPage() {
             <h3 className="text-xl font-black text-emerald-800 dark:text-emerald-300">2. Requesting Deletion Outside the App (No Login Required)</h3>
             <p className="leading-8">
               Even if you have uninstalled the app or can no longer sign in, send an email to{' '}
-              <a href={EN_MAILTO} className="font-bold text-emerald-700 underline dark:text-emerald-400">
-                {SUPPORT_EMAIL}
-              </a>{' '}
+              <EmailLink email={SUPPORT_EMAIL} href={EN_MAILTO} className="font-bold text-emerald-700 underline dark:text-emerald-400" />{' '}
               with the subject{' '}
               <code className="rounded bg-stone-100 px-1.5 py-0.5 text-sm dark:bg-stone-800">
                 Account Deletion Request - com.omarmakawy.student
@@ -268,12 +265,12 @@ export default function DeleteAccountPage() {
               <li><strong>Never send</strong> passwords, OTP verification codes, or bank card details.</li>
             </ul>
             <div className="flex flex-wrap gap-3 pt-1">
-              <a
+              <EmailLink
+                email={SUPPORT_EMAIL}
                 href={EN_MAILTO}
+                label="Email Support to Delete Account"
                 className="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2"
-              >
-                Email Support to Delete Account
-              </a>
+              />
               <Link
                 href="/privacy-policy/#english"
                 className="inline-flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-5 py-2.5 text-sm font-bold text-gray-800 transition hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-950 dark:text-gray-100 dark:hover:bg-stone-800"
@@ -350,9 +347,7 @@ export default function DeleteAccountPage() {
             <Link className="text-emerald-700 underline dark:text-emerald-300" href="/support/">
               مركز الدعم والمساعدة
             </Link>
-            <a className="text-emerald-700 underline dark:text-emerald-300" href={`mailto:${SUPPORT_EMAIL}`}>
-              {SUPPORT_EMAIL}
-            </a>
+            <EmailLink email={SUPPORT_EMAIL} className="text-emerald-700 underline dark:text-emerald-300" />
           </div>
           <Link className="text-stone-600 underline dark:text-stone-400" href="/">
             العودة للرئيسية / Home
