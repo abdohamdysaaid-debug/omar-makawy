@@ -316,6 +316,29 @@ export default function AdminExamsPage() {
     );
   };
 
+  const toDateTimeLocal = (value?: string | null) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const normalizeQuestionsForForm = (raw: any[]): Question[] => {
+    return (Array.isArray(raw) ? raw : []).map((q: any, idx: number) => ({
+      ...(q.id ? { id: String(q.id) } : {}),
+      question_text_ar: String(q.question_text_ar || ''),
+      options: (Array.isArray(q.options) ? q.options : []).map((opt: any) => ({
+        id: String(opt.id),
+        text: String(opt.text || ''),
+      })),
+      correct_option_id: String(q.correct_option_id || 'A'),
+      explanation_ar: q.explanation_ar ? String(q.explanation_ar) : '',
+      points: Number(q.points) >= 1 ? Number(q.points) : 1,
+      sequence_order: Number(q.sequence_order) > 0 ? Number(q.sequence_order) : idx + 1,
+    }));
+  };
+
   const handleOpenManualModal = async (exam?: Exam) => {
     if (exam) {
       let fullExam: Exam = exam;
@@ -355,21 +378,21 @@ export default function AdminExamsPage() {
       setSelectedPackageIds(pIds);
       setSelectedLectureIds(lIds);
 
-      setPassPercentage(fullExam.pass_percentage || 50);
+      setPassPercentage(Number(fullExam.pass_percentage ?? 50));
       setIsRequiredForNext(Boolean(fullExam.is_required_for_next));
-      setDurationMinutes(fullExam.duration_minutes || 30);
+      setDurationMinutes(Number(fullExam.duration_minutes ?? 30));
       setShowInStudentMenu(fullExam.show_in_student_menu !== false);
       setAllowRetake(fullExam.allow_retake !== false);
       setRetakePolicy(fullExam.retake_policy || 'ALWAYS');
       setMaxRetakes(fullExam.max_retakes !== undefined && fullExam.max_retakes !== null ? fullExam.max_retakes : '');
       setAvailabilityType(fullExam.available_at ? 'SCHEDULED' : 'NOW');
-      setAvailableAt(fullExam.available_at ? new Date(fullExam.available_at).toISOString().slice(0, 16) : '');
+      setAvailableAt(toDateTimeLocal(fullExam.available_at));
       setHasExpiration(Boolean(fullExam.expires_at));
-      setExpiresAt(fullExam.expires_at ? new Date(fullExam.expires_at).toISOString().slice(0, 16) : '');
+      setExpiresAt(toDateTimeLocal(fullExam.expires_at));
       setResultsReleasePolicy(fullExam.results_release_policy || 'IMMEDIATE');
-      setResultsReleaseAt(fullExam.results_release_at ? new Date(fullExam.results_release_at).toISOString().slice(0, 16) : '');
+      setResultsReleaseAt(toDateTimeLocal(fullExam.results_release_at));
       setAreResultsReleased(fullExam.are_results_released !== false);
-      setQuestions(fullExam.questions || []);
+      setQuestions(normalizeQuestionsForForm(fullExam.questions || []));
     } else {
       setEditingExamId(null);
       setTitleAr('');
@@ -461,32 +484,48 @@ export default function AdminExamsPage() {
       return;
     }
 
+    const sanitizedQuestions = questions.map((q, idx) => ({
+      ...(q.id ? { id: String(q.id) } : {}),
+      question_text_ar: String(q.question_text_ar || '').trim(),
+      options: (q.options || []).map((opt) => ({
+        id: String(opt.id),
+        text: String(opt.text || '').trim(),
+      })),
+      correct_option_id: String(q.correct_option_id || 'A'),
+      explanation_ar: q.explanation_ar ? String(q.explanation_ar).trim() : '',
+      points: Number(q.points) >= 1 ? Number(q.points) : 1,
+      sequence_order: idx + 1,
+    }));
+
     setIsSaving(true);
     try {
       const payload = {
-        title_ar: titleAr,
+        title_ar: titleAr.trim(),
         description_ar: descriptionAr,
-        academic_year_id: selectedAcademicYearId || undefined,
-        course_id: selectedCourseIds[0] || undefined,
-        package_id: selectedPackageIds[0] || undefined,
-        lecture_id: selectedLectureIds[0] || undefined,
+        academic_year_id: selectedAcademicYearId || null,
+        course_id: selectedCourseIds[0] || null,
+        package_id: selectedPackageIds[0] || null,
+        lecture_id: selectedLectureIds[0] || null,
         course_ids: selectedCourseIds,
         package_ids: selectedPackageIds,
         lecture_ids: selectedLectureIds,
-        pass_percentage: passPercentage,
-        is_required_for_next: isRequiredForNext,
-        duration_minutes: durationMinutes,
-        show_in_student_menu: showInStudentMenu,
-        allow_retake: allowRetake,
+        pass_percentage: Number(passPercentage),
+        is_required_for_next: Boolean(isRequiredForNext),
+        duration_minutes: Math.max(1, Number(durationMinutes) || 30),
+        show_in_student_menu: Boolean(showInStudentMenu),
+        allow_retake: Boolean(allowRetake),
         retake_policy: retakePolicy,
         max_retakes: maxRetakes !== '' ? Number(maxRetakes) : null,
-        available_at: availabilityType === 'SCHEDULED' && availableAt ? availableAt : null,
-        expires_at: hasExpiration && expiresAt ? expiresAt : null,
+        available_at: availabilityType === 'SCHEDULED' && availableAt ? new Date(availableAt).toISOString() : null,
+        expires_at: hasExpiration && expiresAt ? new Date(expiresAt).toISOString() : null,
         results_release_policy: resultsReleasePolicy,
-        results_release_at: resultsReleasePolicy === 'SCHEDULED' && resultsReleaseAt ? resultsReleaseAt : null,
-        are_results_released: areResultsReleased,
+        results_release_at:
+          resultsReleasePolicy === 'SCHEDULED' && resultsReleaseAt
+            ? new Date(resultsReleaseAt).toISOString()
+            : null,
+        are_results_released: Boolean(areResultsReleased),
         is_published: true,
-        questions,
+        questions: sanitizedQuestions,
       };
 
       if (editingExamId) {
