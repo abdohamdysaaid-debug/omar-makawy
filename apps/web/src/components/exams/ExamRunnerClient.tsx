@@ -155,7 +155,42 @@ export default function ExamRunnerClient({ examId }: ExamRunnerClientProps) {
       }
 
       if (res) {
+        // Optimistically evaluate whether retake is disallowed so the button never flickers
+        const nextAttempts = (exam?.attemptsCount ?? 0) + 1;
+        const passed = Boolean(res.is_passed ?? res.submission?.is_passed);
+        const retakeBlocked =
+          exam?.allow_retake === false ||
+          exam?.retake_policy === 'NEVER' ||
+          (exam?.retake_policy === 'UNTIL_PASS' && passed) ||
+          (exam?.max_retakes !== null &&
+            exam?.max_retakes !== undefined &&
+            nextAttempts >= Number(exam.max_retakes) + 1);
+
+        if (retakeBlocked) {
+          setExam((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  canRetake: false,
+                  attemptsCount: nextAttempts,
+                  retakeReason:
+                    prev.retakeReason ||
+                    'غير مسموح بإعادة هذا الامتحان. يمكنك الاطلاع على إجابتك النموذجية فقط.',
+                }
+              : prev
+          );
+        }
+
         setSubmissionResult(res);
+
+        // Refresh exam metadata from backend to sync canonical canRetake / retakeReason
+        let refreshed: any = await apiClient.get<ExamData>(`/exams/${examId}`).catch(() => null);
+        if (!refreshed) {
+          refreshed = await apiClient.get<ExamData>(`/api/v1/exams/${examId}`).catch(() => null);
+        }
+        if (refreshed && refreshed.id) {
+          setExam(refreshed);
+        }
       } else {
         alert('حدث خطأ أو غير متاح إعادة تقديم الامتحان.');
       }
@@ -164,7 +199,7 @@ export default function ExamRunnerClient({ examId }: ExamRunnerClientProps) {
     } finally {
       setIsSubmitting(false);
     }
-  }, [examId, answers, isSubmitting, submissionResult]);
+  }, [examId, answers, isSubmitting, submissionResult, exam]);
 
   // Timer Countdown Effect
   useEffect(() => {
