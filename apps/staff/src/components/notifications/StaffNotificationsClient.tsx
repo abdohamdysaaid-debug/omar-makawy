@@ -235,14 +235,27 @@ export default function StaffNotificationsClient() {
 
     const timer = setTimeout(async () => {
       setIsSearchingStudents(true);
+      setShowStudentDropdown(true);
       try {
-        const res: any = await staffApiClient.get(`/students?search=${encodeURIComponent(studentSearchQuery.trim())}&limit=5`).catch(() => null);
-        const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        const res: any = await staffApiClient
+          .get(`/admin/students?search=${encodeURIComponent(studentSearchQuery.trim())}&limit=8`)
+          .catch(() => null);
+        const rawList = Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res)
+          ? res
+          : [];
+        const list: StudentSearchResult[] = rawList.map((st: any) => ({
+          id: st.id,
+          full_name: st.full_name || st.fullName || (isAr ? 'طالب' : 'Student'),
+          phone: st.phone || '',
+          academic_year_name_ar: st.academic_year_name_ar || st.academicYearNameAr,
+        }));
         setStudentSearchResults(list);
-        setShowStudentDropdown(list.length > 0);
       } catch {
         setStudentSearchResults([]);
-        setShowStudentDropdown(false);
       } finally {
         setIsSearchingStudents(false);
       }
@@ -785,21 +798,32 @@ export default function StaffNotificationsClient() {
                         </div>
 
                         {showStudentDropdown && (
-                          <div className="absolute top-full z-20 mt-1 w-full rounded-2xl border border-neutral-800 bg-[#121713] shadow-2xl overflow-hidden divide-y divide-neutral-800">
-                            {studentSearchResults.map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedStudent(st);
-                                  setShowStudentDropdown(false);
-                                }}
-                                className="w-full text-start p-3 hover:bg-neutral-800 transition-colors flex items-center justify-between text-xs"
-                              >
-                                <span className="font-bold text-white">{st.full_name}</span>
-                                <span className="font-mono text-neutral-400 text-[11px]">{st.phone}</span>
-                              </button>
-                            ))}
+                          <div className="absolute top-full z-20 mt-1 w-full rounded-2xl border border-neutral-800 bg-[#121713] shadow-2xl overflow-hidden divide-y divide-neutral-800 max-h-60 overflow-y-auto">
+                            {isSearchingStudents ? (
+                              <div className="p-3 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
+                                <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                                <span>{isAr ? 'جاري البحث...' : 'Searching...'}</span>
+                              </div>
+                            ) : studentSearchResults.length > 0 ? (
+                              studentSearchResults.map((st) => (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedStudent(st);
+                                    setShowStudentDropdown(false);
+                                  }}
+                                  className="w-full text-start p-3 hover:bg-neutral-800 transition-colors flex items-center justify-between text-xs"
+                                >
+                                  <span className="font-bold text-white">{st.full_name}</span>
+                                  <span className="font-mono text-neutral-400 text-[11px]">{st.phone}</span>
+                                </button>
+                              ))
+                            ) : (
+                              <div className="p-3 text-center text-xs text-neutral-500">
+                                {isAr ? 'لا يوجد طلاب مطابقين للبحث' : 'No matching students found'}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

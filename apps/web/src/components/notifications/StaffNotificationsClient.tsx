@@ -163,7 +163,7 @@ export default function StaffNotificationsClient() {
       setIsSearchingStudents(true);
       try {
         const res: any = await apiClient
-          .get(`/students?search=${encodeURIComponent(studentSearchQuery.trim())}&limit=8`)
+          .get(`/admin/students?search=${encodeURIComponent(studentSearchQuery.trim())}&limit=8`)
           .catch(() => null);
 
         const items = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
