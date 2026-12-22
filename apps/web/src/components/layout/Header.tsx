@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Menu,
@@ -18,6 +18,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useCart } from '@/context/CartContext';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { academicYears } from '@/data/mock';
+import { apiClient } from '@/lib/api';
 
 interface HeaderProps {
   isCollapsed?: boolean;
@@ -37,6 +38,43 @@ export default function Header({
   const { totalItems } = useCart();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [fetchedUnreadCount, setFetchedUnreadCount] = useState<number>(0);
+
+  const fetchUnreadCount = useCallback(async () => {
+    if (!isAuthenticated) {
+      setFetchedUnreadCount(0);
+      return;
+    }
+    try {
+      const res: any = await apiClient.get('/notifications/unread-count').catch(() => null);
+      if (res && typeof res.unread_count === 'number') {
+        setFetchedUnreadCount(res.unread_count);
+      } else if (res && typeof res.count === 'number') {
+        setFetchedUnreadCount(res.count);
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    fetchUnreadCount();
+    if (!isAuthenticated) return;
+
+    const interval = setInterval(fetchUnreadCount, 30000);
+    const handleUpdate = () => fetchUnreadCount();
+    window.addEventListener('notifications:updated', handleUpdate);
+    window.addEventListener('focus', handleUpdate);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications:updated', handleUpdate);
+      window.removeEventListener('focus', handleUpdate);
+    };
+  }, [isAuthenticated, fetchUnreadCount]);
+
+  const effectiveUnreadCount =
+    unreadNotificationsCount > 0 ? unreadNotificationsCount : fetchedUnreadCount;
 
   const academicYearObj = student
     ? academicYears.find((ay) => ay.id === student.academicYearId)
@@ -119,9 +157,9 @@ export default function Header({
             title="الإشعارات"
           >
             <Bell className="w-5 h-5" />
-            {unreadNotificationsCount > 0 && (
+            {effectiveUnreadCount > 0 && (
               <span className="absolute top-1.5 end-1.5 min-w-[18px] h-4 px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                {unreadNotificationsCount}
+                {effectiveUnreadCount > 99 ? '99+' : effectiveUnreadCount}
               </span>
             )}
           </Link>
